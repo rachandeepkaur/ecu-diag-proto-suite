@@ -1,0 +1,4 @@
+pytest>=8.0
+pytest-html>=4.0
+rich>=13.0
+python-can>=4.3

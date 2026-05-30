@@ -1,0 +1,64 @@
+{
+  "dtc_definitions": {
+    "BMS": {
+      "0xC10A01": {
+        "description": "Thermal runaway warning",
+        "severity": "critical",
+        "system": "battery",
+        "action": "Immediately safe the vehicle. Do not charge."
+      },
+      "0xC10B02": {
+        "description": "Cell undervoltage",
+        "severity": "high",
+        "system": "battery",
+        "action": "Check individual cell voltages. Replace module if persistent."
+      },
+      "0xC10C03": {
+        "description": "Battery pack overtemperature",
+        "severity": "high",
+        "system": "battery",
+        "action": "Inspect cooling system. Check coolant level and pump operation."
+      }
+    },
+    "MCU": {
+      "0xC20A01": {
+        "description": "Motor overcurrent",
+        "severity": "high",
+        "system": "drivetrain",
+        "action": "Inspect inverter and motor windings."
+      },
+      "0xC20B02": {
+        "description": "Inverter fault",
+        "severity": "high",
+        "system": "drivetrain",
+        "action": "Replace inverter module if fault persists after reset."
+      },
+      "0xC20C03": {
+        "description": "Thermal derating active",
+        "severity": "medium",
+        "system": "drivetrain",
+        "action": "Allow vehicle to cool. Check motor cooling system."
+      }
+    }
+  },
+  "did_map": {
+    "BMS": {
+      "0xF190": "VIN",
+      "0x0201": "State of Charge (0.01%)",
+      "0x0202": "Pack voltage (0.1V)",
+      "0x0203": "Pack temperature (°C)",
+      "0x0204": "Cell min voltage",
+      "0x0205": "Cell max voltage"
+    },
+    "MCU": {
+      "0x0301": "Motor RPM",
+      "0x0302": "Motor temperature (°C)",
+      "0x0303": "Torque output (0.1 Nm)",
+      "0x0304": "Thermal derating active (bool)"
+    },
+    "VCU": {
+      "0x0401": "Vehicle speed (0.01 km/h)",
+      "0x0402": "Ready to drive (bool)"
+    }
+  }
+}
