@@ -56,7 +56,7 @@ Testing without a real vehicle by simulating ECU responses. This framework inclu
 # Clone and install
 git clone https://github.com/yourusername/tesla-diag-test.git
 cd tesla-diag-test
-pip install -r requirements.txt
+pip install -e .   # or: pip install -r requirements.txt
 
 # Run all tests (simulated mode — no hardware needed)
 pytest
