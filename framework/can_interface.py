@@ -153,6 +153,11 @@ class CANInterface:
     def recv(self, timeout: float = 1.0) -> Optional[CANMessage]:
         """Receive a response addressed to this client's response_id."""
         if self._simulated:
+            if self._response_id is None:
+                raise RuntimeError(
+                    "Cannot recv on a simulated CANInterface without a response_id. "
+                    "Pass response_id to the constructor or set _response_id before calling recv."
+                )
             return self._bus.recv_for_client(self._response_id, timeout=timeout)
         else:
             raw = self._bus.recv(timeout=timeout)
@@ -193,4 +198,7 @@ class CANInterface:
 
     def shutdown(self):
         if hasattr(self._bus, 'shutdown'):
-            self._bus.shutdown()
+            try:
+                self._bus.shutdown()
+            except Exception:
+                logger.exception("Error during CAN bus shutdown")

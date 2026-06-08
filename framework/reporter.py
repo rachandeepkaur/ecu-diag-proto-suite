@@ -6,6 +6,7 @@ Produces a clean summary table after each test run.
 """
 
 import json
+import logging
 import time
 from pathlib import Path
 from dataclasses import dataclass, field
@@ -20,6 +21,7 @@ try:
 except ImportError:
     HAS_RICH = False
 
+logger = logging.getLogger(__name__)
 console = Console() if HAS_RICH else None
 
 
@@ -72,8 +74,15 @@ class DiagnosticReporter:
             status = "PASS" if r.passed else "FAIL"
             print(f"  [{status}] {r.ecu} — {r.name} ({r.duration_ms:.1f}ms)")
 
-    def save_json(self, path: str = "reports/results.json"):
-        Path(path).parent.mkdir(parents=True, exist_ok=True)
+    def save_json(self, path: str = "reports/results.json") -> str:
+        """Persist results as JSON.  Raises OSError on I/O failure."""
+        dest = Path(path)
+        try:
+            dest.parent.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            logger.exception("Failed to create report directory %s", dest.parent)
+            raise
+
         data = {
             "timestamp": time.time(),
             "summary": {
@@ -93,6 +102,10 @@ class DiagnosticReporter:
                 for r in self.results
             ],
         }
-        with open(path, "w") as f:
-            json.dump(data, f, indent=2)
-        return path
+        try:
+            with open(dest, "w") as f:
+                json.dump(data, f, indent=2)
+        except OSError:
+            logger.exception("Failed to write report to %s", dest)
+            raise
+        return str(dest)
