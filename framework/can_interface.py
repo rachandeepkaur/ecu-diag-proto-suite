@@ -143,6 +143,14 @@ class CANInterface:
                 raise RuntimeError(f"Failed to open CAN interface: {e}")
 
     def send(self, arbitration_id: int, data: bytes):
+        if not 0x000 <= arbitration_id <= 0x7FF:
+            raise ValueError(
+                f"CAN arbitration_id 0x{arbitration_id:X} out of 11-bit range (0x000–0x7FF)"
+            )
+        if len(data) > 8:
+            raise ValueError(
+                f"CAN data length {len(data)} exceeds maximum of 8 bytes"
+            )
         msg = CANMessage(arbitration_id=arbitration_id, data=data)
         if self._simulated:
             self._bus.send(msg)

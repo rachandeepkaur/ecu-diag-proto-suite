@@ -7,6 +7,7 @@ Each ECU runs its own polling loop in a daemon thread so requests and
 responses don't contend over a shared queue.
 """
 
+import os
 import threading
 import time
 import struct
@@ -27,6 +28,7 @@ class ECUState:
     session: int = 0x01
     data_by_id: dict = field(default_factory=dict)
     active_dtcs: list = field(default_factory=list)
+    security_seed: Optional[bytes] = None
     force_negative_response: bool = False
     nrc_code: int = 0x22
     response_delay: float = 0.0
@@ -213,7 +215,14 @@ class VehicleSimulator:
     def _handle_security_access(self, ecu, msg):
         level = msg.data[2]
         if level % 2 == 1:
-            seed = b"\xDE\xAD\xBE\xEF"
+            seed = os.urandom(4)
+            ecu.security_seed = seed
             self._send_response(ecu, bytes([0x67, level]) + seed)
         else:
+            client_key = msg.data[3:7] if len(msg.data) > 3 else b""
+            expected_key = bytes([b ^ 0xFF for b in ecu.security_seed]) if ecu.security_seed else b""
+            if client_key != expected_key:
+                self._send_negative(ecu, 0x27, 0x35)  # invalidKey
+                return
+            ecu.security_seed = None
             self._send_response(ecu, bytes([0x67, level]))

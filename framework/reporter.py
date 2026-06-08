@@ -76,11 +76,16 @@ class DiagnosticReporter:
 
     def save_json(self, path: str = "reports/results.json") -> str:
         """Persist results as JSON.  Raises OSError on I/O failure."""
-        dest = Path(path)
+        resolved = Path(path).resolve()
+        allowed_root = Path.cwd().resolve()
+        if not str(resolved).startswith(str(allowed_root)):
+            raise ValueError(
+                f"Report path '{path}' resolves outside the project directory"
+            )
         try:
-            dest.parent.mkdir(parents=True, exist_ok=True)
+            resolved.parent.mkdir(parents=True, exist_ok=True)
         except OSError:
-            logger.exception("Failed to create report directory %s", dest.parent)
+            logger.exception("Failed to create report directory %s", resolved.parent)
             raise
 
         data = {
@@ -103,9 +108,9 @@ class DiagnosticReporter:
             ],
         }
         try:
-            with open(dest, "w") as f:
+            with open(resolved, "w") as f:
                 json.dump(data, f, indent=2)
         except OSError:
-            logger.exception("Failed to write report to %s", dest)
+            logger.exception("Failed to write report to %s", resolved)
             raise
-        return str(dest)
+        return str(resolved)
