@@ -14,6 +14,12 @@ Covers:
 import struct
 import pytest
 from framework.uds_client import DiagnosticSession, UDSNegativeResponse
+from tests.helpers import (
+    read_uint16,
+    read_int8,
+    assert_dtc_present,
+    assert_dtcs_clearable,
+)
 
 MCU_REQUEST_ID = 0x7E2
 
@@ -31,28 +37,24 @@ class TestMCUDataReads:
 
     def test_motor_rpm_non_negative(self, mcu_client):
         """Motor RPM reading should be a non-negative value."""
-        raw = mcu_client.read_data_by_id(DID_MOTOR_RPM)
-        rpm = struct.unpack(">H", raw)[0]
+        rpm = read_uint16(mcu_client, DID_MOTOR_RPM)
         assert rpm >= 0
         assert rpm <= 25000, f"RPM unrealistically high: {rpm}"
 
     def test_motor_temperature_in_range(self, mcu_client):
-        """Motor temperature should be within safe operating range (-40°C to 200°C)."""
-        raw = mcu_client.read_data_by_id(DID_MOTOR_TEMP)
-        temp = struct.unpack(">b", raw)[0]
-        assert -40 <= temp <= 200, f"Motor temp out of range: {temp}°C"
+        """Motor temperature should be within safe operating range (-40C to 200C)."""
+        temp = read_int8(mcu_client, DID_MOTOR_TEMP)
+        assert -40 <= temp <= 200, f"Motor temp out of range: {temp}C"
 
     def test_torque_output_non_negative(self, mcu_client):
         """Torque output should not be negative (regenerative handled separately)."""
-        raw = mcu_client.read_data_by_id(DID_TORQUE_OUT)
-        torque_raw = struct.unpack(">H", raw)[0]
+        torque_raw = read_uint16(mcu_client, DID_TORQUE_OUT)
         torque_nm = torque_raw / 10.0
         assert torque_nm >= 0, f"Unexpected negative torque: {torque_nm} Nm"
 
     def test_thermal_derating_flag_is_boolean(self, mcu_client):
         """Thermal derating flag should be 0 or 1."""
-        raw = mcu_client.read_data_by_id(DID_DERATING)
-        flag = struct.unpack(">b", raw)[0]
+        flag = read_int8(mcu_client, DID_DERATING)
         assert flag in (0, 1), f"Derating flag unexpected value: {flag}"
 
 
@@ -64,11 +66,8 @@ class TestMCUThermalDerating:
         simulator.set_data(MCU_REQUEST_ID, DID_DERATING, struct.pack(">b", 1))
         simulator.inject_dtc(MCU_REQUEST_ID, DTC_THERMAL_DERATING, status=0x08)
 
-        raw_temp = mcu_client.read_data_by_id(DID_MOTOR_TEMP)
-        temp = struct.unpack(">b", raw_temp)[0]
-
-        raw_derating = mcu_client.read_data_by_id(DID_DERATING)
-        derating = struct.unpack(">b", raw_derating)[0]
+        temp = read_int8(mcu_client, DID_MOTOR_TEMP)
+        derating = read_int8(mcu_client, DID_DERATING)
 
         assert temp > 100
         assert derating == 1, "Derating flag should be active at high temp"
@@ -85,34 +84,26 @@ class TestMCUThermalDerating:
         simulator.set_data(MCU_REQUEST_ID, DID_MOTOR_TEMP, struct.pack(">b", 60))
         simulator.set_data(MCU_REQUEST_ID, DID_DERATING, struct.pack(">b", 0))
 
-        raw = mcu_client.read_data_by_id(DID_DERATING)
-        assert struct.unpack(">b", raw)[0] == 0, "Derating should clear after cooldown"
+        derating = read_int8(mcu_client, DID_DERATING)
+        assert derating == 0, "Derating should clear after cooldown"
 
 
 class TestMCUFaultCodes:
 
     def test_overcurrent_dtc_detected(self, mcu_client, simulator):
         """Injected overcurrent DTC should appear in fault read."""
-        simulator.inject_dtc(MCU_REQUEST_ID, DTC_MOTOR_OVERCURRENT, status=0x08)
-        dtcs = mcu_client.read_dtcs()
-        assert any(d.code == DTC_MOTOR_OVERCURRENT for d in dtcs)
+        assert_dtc_present(mcu_client, simulator, MCU_REQUEST_ID,
+                           DTC_MOTOR_OVERCURRENT)
 
     def test_inverter_fault_dtc(self, mcu_client, simulator):
         """Inverter fault DTC injection and retrieval."""
-        simulator.inject_dtc(MCU_REQUEST_ID, DTC_INVERTER_FAULT, status=0x08)
-        dtcs = mcu_client.read_dtcs()
-        assert any(d.code == DTC_INVERTER_FAULT for d in dtcs)
+        assert_dtc_present(mcu_client, simulator, MCU_REQUEST_ID,
+                           DTC_INVERTER_FAULT)
 
     def test_clear_motor_faults(self, mcu_client, simulator):
         """Clearing motor faults should remove all DTCs."""
-        simulator.inject_dtc(MCU_REQUEST_ID, DTC_MOTOR_OVERCURRENT, status=0x08)
-        simulator.inject_dtc(MCU_REQUEST_ID, DTC_INVERTER_FAULT, status=0x08)
-
-        result = mcu_client.clear_dtcs()
-        assert result is True
-
-        dtcs = mcu_client.read_dtcs()
-        assert dtcs == []
+        assert_dtcs_clearable(mcu_client, simulator, MCU_REQUEST_ID,
+                              [DTC_MOTOR_OVERCURRENT, DTC_INVERTER_FAULT])
 
 
 class TestMCUSecurityAccess:
