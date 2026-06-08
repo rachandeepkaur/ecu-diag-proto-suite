@@ -80,25 +80,36 @@ class VehicleSimulator:
     # Fault injection API
     # -------------------------------------------------------------------------
 
+    def _get_ecu(self, ecu_request_id: int) -> ECUState:
+        """Look up an ECU by request ID, raising a clear error if unknown."""
+        try:
+            return self._ecus[ecu_request_id]
+        except KeyError:
+            registered = ", ".join(f"0x{k:03X}" for k in self._ecus)
+            raise ValueError(
+                f"No ECU registered for request ID 0x{ecu_request_id:03X}. "
+                f"Registered ECUs: [{registered}]"
+            ) from None
+
     def inject_dtc(self, ecu_request_id: int, dtc_code: int, status: int = 0x08):
-        self._ecus[ecu_request_id].active_dtcs.append((dtc_code, status))
+        self._get_ecu(ecu_request_id).active_dtcs.append((dtc_code, status))
 
     def clear_dtcs(self, ecu_request_id: int):
-        self._ecus[ecu_request_id].active_dtcs.clear()
+        self._get_ecu(ecu_request_id).active_dtcs.clear()
 
     def set_data(self, ecu_request_id: int, did: int, value: bytes):
-        self._ecus[ecu_request_id].data_by_id[did] = value
+        self._get_ecu(ecu_request_id).data_by_id[did] = value
 
     def force_negative_response(self, ecu_request_id: int, nrc: int = 0x22):
-        ecu = self._ecus[ecu_request_id]
+        ecu = self._get_ecu(ecu_request_id)
         ecu.force_negative_response = True
         ecu.nrc_code = nrc
 
     def clear_forced_response(self, ecu_request_id: int):
-        self._ecus[ecu_request_id].force_negative_response = False
+        self._get_ecu(ecu_request_id).force_negative_response = False
 
     def set_response_delay(self, ecu_request_id: int, delay: float):
-        self._ecus[ecu_request_id].response_delay = delay
+        self._get_ecu(ecu_request_id).response_delay = delay
 
     # -------------------------------------------------------------------------
     # Simulator loop — one thread per ECU
@@ -126,13 +137,20 @@ class VehicleSimulator:
     def _run_ecu(self, ecu: ECUState, ready: threading.Event):
         ready.set()
         while self._running:
-            msg = self.can.recv_for_ecu(ecu.request_id, timeout=0.01)
-            if msg is None:
-                continue
-            self._handle_request(ecu, msg)
+            try:
+                msg = self.can.recv_for_ecu(ecu.request_id, timeout=0.01)
+                if msg is None:
+                    continue
+                self._handle_request(ecu, msg)
+            except Exception:
+                logger.exception("[SIM] Unhandled error in %s ECU loop", ecu.name)
 
     def _handle_request(self, ecu: ECUState, msg: CANMessage):
         if len(msg.data) < 2:
+            logger.warning(
+                "[SIM] %s: dropped short frame (%d bytes) from 0x%03X",
+                ecu.name, len(msg.data), msg.arbitration_id,
+            )
             return
         if ecu.response_delay > 0:
             time.sleep(ecu.response_delay)
