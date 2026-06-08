@@ -122,7 +122,16 @@ class TestMCUSecurityAccess:
         seed = mcu_client.security_access_request_seed(level=0x01)
         assert len(seed) > 0, "Seed should not be empty"
 
-        # Simulate key computation (real implementation would XOR/hash the seed)
         computed_key = bytes([b ^ 0xFF for b in seed])
         result = mcu_client.security_access_send_key(level=0x02, key=computed_key)
         assert result is True
+
+    def test_security_access_bad_key_rejected(self, mcu_client):
+        """Sending an incorrect key should raise a negative response (invalidKey 0x35)."""
+        seed = mcu_client.security_access_request_seed(level=0x01)
+        assert len(seed) > 0
+
+        bad_key = b"\x00\x00\x00\x00"
+        with pytest.raises(UDSNegativeResponse) as exc_info:
+            mcu_client.security_access_send_key(level=0x02, key=bad_key)
+        assert exc_info.value.nrc == 0x35  # invalidKey
