@@ -14,6 +14,11 @@ import time
 import struct
 import pytest
 from framework.uds_client import DiagnosticSession, UDSNegativeResponse
+from tests.helpers import (
+    read_uint16,
+    assert_negative_response,
+    assert_invalid_did_rejected,
+)
 
 BMS_ID = 0x7E0
 MCU_ID = 0x7E2
@@ -32,14 +37,8 @@ class TestMultiECUComms:
 
     def test_parallel_data_reads_from_two_ecus(self, bms_client, mcu_client):
         """Reading data from two ECUs in sequence should return independent values."""
-        soc_raw = bms_client.read_data_by_id(0x0201)
-        rpm_raw = mcu_client.read_data_by_id(0x0301)
-
-        assert len(soc_raw) == 2
-        assert len(rpm_raw) == 2
-
-        soc = struct.unpack(">H", soc_raw)[0]
-        rpm = struct.unpack(">H", rpm_raw)[0]
+        soc = read_uint16(bms_client, 0x0201)
+        rpm = read_uint16(mcu_client, 0x0301)
 
         assert 0 <= soc <= 10000
         assert 0 <= rpm <= 25000
@@ -76,9 +75,7 @@ class TestProtocolEdgeCases:
 
     def test_read_nonexistent_did(self, bms_client):
         """Requesting a non-existent DID should raise NRC 0x31 (requestOutOfRange)."""
-        with pytest.raises(UDSNegativeResponse) as exc_info:
-            bms_client.read_data_by_id(0xDEAD)
-        assert exc_info.value.nrc == 0x31
+        assert_invalid_did_rejected(bms_client, did=0xDEAD)
 
     def test_ecu_reset_hard(self, bms_client):
         """Hard ECU reset (type 0x01) should be acknowledged."""
@@ -97,8 +94,4 @@ class TestProtocolEdgeCases:
 
     def test_service_not_supported_nrc(self, bms_client, simulator):
         """Force a serviceNotSupported (0x11) NRC and verify it propagates correctly."""
-        simulator.force_negative_response(BMS_ID, nrc=0x11)
-        with pytest.raises(UDSNegativeResponse) as exc_info:
-            bms_client.read_data_by_id(0x0201)
-        assert exc_info.value.nrc == 0x11
-        simulator.clear_forced_response(BMS_ID)
+        assert_negative_response(bms_client, simulator, BMS_ID, 0x0201, nrc=0x11)
